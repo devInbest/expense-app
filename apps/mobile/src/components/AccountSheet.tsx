@@ -12,7 +12,7 @@ import {
   type PaymentAccount,
   type PaymentAccountKind,
 } from '@expense/shared';
-import { Button, ErrorText, Field, Sheet } from '@/components/ui';
+import { Button, ErrorText, Field, Row, Sheet } from '@/components/ui';
 import { ACCOUNT_KIND_LABEL, useAccounts } from '@/lib/accounts';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth, useUser } from '@/lib/auth';
@@ -43,6 +43,15 @@ const parseMoney = (text: string, currency: string) => {
   const minor = toMinor(clean, currency);
   return minor > LIMITS.MAX_AMOUNT_MINOR ? NaN : minor;
 };
+/** "1"–"31" → day of month; `null` when empty, `NaN` when out of range. */
+const parseDay = (text: string) => {
+  const clean = text.trim();
+  if (!clean) return null;
+  const day = Number(clean);
+  return Number.isInteger(day) && day >= 1 && day <= 31 ? day : NaN;
+};
+const dayText = (day: number | undefined) => (day === undefined ? '' : String(day));
+
 const moneyText = (minor: number | undefined, currency: string) => (minor === undefined ? '' : String(fromMinor(minor, currency)));
 
 /**
@@ -72,6 +81,8 @@ export function AccountSheet({ editing, onClose, currentBalance }: { editing: Ac
   const [last4, setLast4] = useState(existing?.last4 ?? '');
   const [balance, setBalance] = useState(moneyText(shownBalance, currency));
   const [limit, setLimit] = useState(moneyText(existing?.creditLimit, currency));
+  const [statementDay, setStatementDay] = useState(dayText(existing?.statementDay));
+  const [dueDay, setDueDay] = useState(dayText(existing?.dueDay));
   const [error, setError] = useState<string | null>(null);
   const save = useSaveAccounts(onClose, setError);
 
@@ -80,12 +91,17 @@ export function AccountSheet({ editing, onClose, currentBalance }: { editing: Ac
     name.trim() !== existing.name ||
     last4.trim() !== existing.last4 ||
     balance.trim() !== moneyText(shownBalance, currency) ||
-    limit.trim() !== moneyText(existing.creditLimit, currency);
+    limit.trim() !== moneyText(existing.creditLimit, currency) ||
+    statementDay.trim() !== dayText(existing.statementDay) ||
+    dueDay.trim() !== dayText(existing.dueDay);
 
   const submit = () => {
     const typedBalance = parseMoney(balance, currency);
     const typedLimit = card ? parseMoney(limit, currency) : null;
     if (Number.isNaN(typedBalance) || Number.isNaN(typedLimit)) return setError('Enter a valid amount');
+    const typedStatement = card ? parseDay(statementDay) : null;
+    const typedDue = card ? parseDay(dueDay) : null;
+    if (Number.isNaN(typedStatement) || Number.isNaN(typedDue)) return setError('Days must be between 1 and 31');
     const parsed = paymentAccountSchema.safeParse({
       id: existing?.id ?? Crypto.randomUUID(),
       kind,
@@ -93,6 +109,8 @@ export function AccountSheet({ editing, onClose, currentBalance }: { editing: Ac
       last4: last4.trim(),
       balance: nextAnchor(typedBalance, shownBalance, existing?.balance),
       creditLimit: typedLimit ?? undefined,
+      statementDay: typedStatement ?? undefined,
+      dueDay: typedDue ?? undefined,
     });
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Check the details');
     if (!existing && accounts.length >= LIMITS.MAX_PAYMENT_ACCOUNTS) return setError(`You can save up to ${LIMITS.MAX_PAYMENT_ACCOUNTS} accounts`);
@@ -124,7 +142,33 @@ export function AccountSheet({ editing, onClose, currentBalance }: { editing: Ac
         placeholder={`${symbol} Optional`}
         keyboardType="decimal-pad"
       />
-      {card ? <Field label="Card limit" value={limit} onChangeText={setLimit} placeholder={`${symbol} Optional`} keyboardType="decimal-pad" /> : null}
+      {card ? (
+        <>
+          <Field label="Card limit" value={limit} onChangeText={setLimit} placeholder={`${symbol} Optional`} keyboardType="decimal-pad" />
+          <Row gap={spacing.md} style={{ alignItems: 'flex-start' }}>
+            <View style={{ flex: 1 }}>
+              <Field
+                label="Statement day"
+                value={statementDay}
+                onChangeText={(v) => setStatementDay(v.replace(/\D/g, '').slice(0, 2))}
+                placeholder="e.g. 20"
+                keyboardType="number-pad"
+                maxLength={2}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field
+                label="Due day"
+                value={dueDay}
+                onChangeText={(v) => setDueDay(v.replace(/\D/g, '').slice(0, 2))}
+                placeholder="e.g. 12"
+                keyboardType="number-pad"
+                maxLength={2}
+              />
+            </View>
+          </Row>
+        </>
+      ) : null}
       <ErrorText>{error}</ErrorText>
       <Button title="Save" loading={save.isPending} disabled={!changed} onPress={submit} />
       <View style={{ height: spacing.lg }} />

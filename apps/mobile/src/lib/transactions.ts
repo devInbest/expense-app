@@ -163,6 +163,13 @@ export interface TransactionFilter {
   type?: TransactionType;
   categoryId?: string;
   paymentMethod?: PaymentMethod;
+  /** A saved bank account / card id, or `cash` for cash payments. */
+  accountId?: string;
+  /** "Paid To" contains this (case-insensitive). */
+  recipient?: string;
+  /** Inclusive amount bounds, minor units. */
+  minAmount?: number;
+  maxAmount?: number;
   search?: string;
   /** List the bin instead of active transactions. */
   binned?: boolean;
@@ -193,6 +200,24 @@ const buildWhere = (f: TransactionFilter) => {
     clauses.push('payment_method = ?');
     params.push(f.paymentMethod);
   }
+  if (f.accountId === 'cash') {
+    clauses.push("payment_method = 'cash'");
+  } else if (f.accountId) {
+    clauses.push('account_id = ?');
+    params.push(f.accountId);
+  }
+  if (f.recipient?.trim()) {
+    clauses.push('recipient LIKE ?');
+    params.push(`%${f.recipient.trim().replace(/[%_]/g, '')}%`);
+  }
+  if (f.minAmount !== undefined) {
+    clauses.push('amount >= ?');
+    params.push(f.minAmount);
+  }
+  if (f.maxAmount !== undefined) {
+    clauses.push('amount <= ?');
+    params.push(f.maxAmount);
+  }
   if (f.search) {
     clauses.push('(note LIKE ? OR recipient LIKE ?)');
     const like = `%${f.search.replace(/[%_]/g, '')}%`;
@@ -210,6 +235,17 @@ export const listTransactions = async (f: TransactionFilter = {}) => {
     f.offset ?? 0,
   );
   return rows.map(fromRow);
+};
+
+/** Income, spending and count over everything matching a filter (ignores paging). */
+export const totalTransactions = async (f: TransactionFilter = {}) => {
+  const { where, params } = buildWhere(f);
+  const rows = await db.getAllAsync<{ type: TransactionType; total: number; count: number }>(
+    `SELECT type, SUM(amount) AS total, COUNT(*) AS count FROM transactions WHERE ${where} GROUP BY type`,
+    ...params,
+  );
+  const of = (t: TransactionType) => rows.find((r) => r.type === t);
+  return { income: of('income')?.total ?? 0, expense: of('expense')?.total ?? 0, count: (of('income')?.count ?? 0) + (of('expense')?.count ?? 0) };
 };
 
 export const getTransaction = async (clientId: string) => {

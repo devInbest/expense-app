@@ -271,6 +271,8 @@ export interface RecurringRuleDTO {
     categoryId: string;
     note: string;
     paymentMethod: PaymentMethod;
+    recipient: string;
+    accountId?: string;
   };
   frequency: RecurringFrequency;
   interval: number;

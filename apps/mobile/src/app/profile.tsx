@@ -21,6 +21,8 @@ const PREFS: { key: keyof NotificationPrefs; label: string }[] = [
   { key: 'roomActivity', label: 'Room activity' },
   { key: 'budgetAlerts', label: 'Budget alerts' },
   { key: 'recurringReminders', label: 'Recurring transactions' },
+  { key: 'billReminders', label: 'Card bill reminders' },
+  { key: 'monthlySummary', label: 'Monthly summary' },
   { key: 'productUpdates', label: 'Product updates' },
 ];
 

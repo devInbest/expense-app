@@ -2,13 +2,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { popup } from '@/components/popup';
-import { formatMoney, type PaymentMethod } from '@expense/shared';
+import { formatMoney, merchantKey, type PaymentMethod } from '@expense/shared';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText, Appear, BackdropSlice, Banner, Button, Card, Divider, Glass, Icon, Loading, Row, Screen, TAB_BAR_FADE } from '@/components/ui';
 import { UNKNOWN_CATEGORY, useCategories, useLocalQuery } from '@/hooks/data';
 import { accountLabel, useAccounts } from '@/lib/accounts';
-import { errorMessage } from '@/lib/api';
+import { errorMessage, showError } from '@/lib/api';
 import { shareReceipt } from '@/lib/receipt';
+import { useSubscriptionSuggestions } from '@/lib/subscriptions';
+import { SubscriptionCard } from '@/components/SubscriptionCard';
 import { getTransaction, setTransactionBinned } from '@/lib/transactions';
 import { radius, spacing, useTheme } from '@/theme';
 
@@ -36,6 +38,7 @@ export default function TransactionView() {
   const accounts = useAccounts();
   const insets = useSafeAreaInsets();
   const [screenHeight, setScreenHeight] = useState(0);
+  const subscriptions = useSubscriptionSuggestions();
 
   if (tx === undefined) return <Loading />;
   if (!tx) {
@@ -52,6 +55,8 @@ export default function TransactionView() {
   const when = new Date(tx.occurredAt);
   const method = METHOD_LABEL[tx.paymentMethod] ?? tx.paymentMethod;
   const account = tx.accountId ? accounts.find((a) => a.id === tx.accountId) : undefined;
+  // This payment is part of a monthly pattern that isn't recurring yet: offer to make it so.
+  const subscription = !tx.binned && !tx.recurringId && tx.recipient ? subscriptions.suggestions.find((s) => s.key === merchantKey(tx.recipient)) : undefined;
   const amount = formatMoney(tx.amount, tx.currency);
 
   const download = async () => {
@@ -145,6 +150,22 @@ export default function TransactionView() {
             <DetailRow label="Total" value={amount} bold />
           </Card>
         </Appear>
+
+        {subscription ? (
+          <Appear index={2}>
+            <SubscriptionCard
+              suggestion={subscription}
+              accepting={subscriptions.accept.isPending}
+              onAccept={() =>
+                subscriptions.accept.mutate(subscription, {
+                  onSuccess: () => popup.success('Made recurring', `${subscription.recipient} will be added every month.`),
+                  onError: (err) => showError(err),
+                })
+              }
+              onDismiss={() => subscriptions.dismiss(subscription.key)}
+            />
+          </Appear>
+        ) : null}
       </Screen>
 
       <SafeAreaView

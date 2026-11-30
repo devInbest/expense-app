@@ -45,6 +45,8 @@ export const runRecurringRules = async (now = new Date()) => {
             categoryId: rule.template!.categoryId,
             note: rule.template!.note,
             paymentMethod: rule.template!.paymentMethod,
+            recipient: rule.template!.recipient ?? '',
+            accountId: rule.template!.accountId ?? '',
             occurredAt: rule.nextRunAt,
             recurringId: rule._id,
             clientUpdatedAt: new Date(),

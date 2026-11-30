@@ -44,3 +44,19 @@ export const endpointLabel = (id: string, accounts: PaymentAccount[]) => {
   const account = accounts.find((a) => a.id === id);
   return account ? accountLabel(account) : 'Removed account';
 };
+
+/** Next due date on or after today for a card due on `dueDay` (short months use their last day). */
+export const nextCardDue = (dueDay: number, now = new Date()) => {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const inMonth = (y: number, m: number) => new Date(y, m, Math.min(dueDay, new Date(y, m + 1, 0).getDate()));
+  const thisMonth = inMonth(today.getFullYear(), today.getMonth());
+  const due = thisMonth < today ? inMonth(today.getFullYear(), today.getMonth() + 1) : thisMonth;
+  return { due, daysLeft: Math.round((due.getTime() - today.getTime()) / 86_400_000) };
+};
+
+/** "1st", "2nd", "23rd"… for days of the month. */
+export const ordinalDay = (n: number) => {
+  const tens = n % 100;
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
+  return `${n}${suffix}`;
+};

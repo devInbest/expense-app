@@ -13,6 +13,8 @@ const KINDS: Record<string, { icon: string; tone: Tone; label: string }> = {
   settlement_confirmed: { icon: 'check-decagram-outline', tone: 'success', label: 'Payment confirmed' },
   budget_threshold: { icon: 'alert-outline', tone: 'warning', label: 'Budget' },
   recurring_created: { icon: 'calendar-sync', tone: 'primary', label: 'Recurring' },
+  card_due: { icon: 'credit-card-clock-outline', tone: 'warning', label: 'Card bill' },
+  monthly_summary: { icon: 'chart-box-outline', tone: 'primary', label: 'Monthly summary' },
   member_removed: { icon: 'account-remove-outline', tone: 'danger', label: 'Removed from room' },
   room_deleted: { icon: 'delete-outline', tone: 'danger', label: 'Room deleted' },
   broadcast: { icon: 'bullhorn-outline', tone: 'primary', label: 'Announcement' },
@@ -34,6 +36,10 @@ export const notificationTarget = (n: Pick<NotificationDTO, 'type' | 'data'>): {
   if (data.inviteId) return { href: '/invites', label: 'View invite', icon: 'email-open-outline' };
   if (data.budgetId && typeof data.roomId !== 'string') return { href: '/budgets', label: 'View budgets', icon: 'chart-donut' };
   if (typeof data.roomId === 'string') return { href: { pathname: '/room/[id]', params: { id: data.roomId } }, label: 'Open room', icon: 'door-open' };
+  if (n.type === 'card_due' && typeof data.accountId === 'string') {
+    return { href: { pathname: '/account/[id]', params: { id: data.accountId } }, label: 'View card', icon: 'credit-card-outline' };
+  }
+  if (n.type === 'monthly_summary' || data.screen === 'insights') return { href: '/insights', label: 'Open insights', icon: 'chart-box-outline' };
   if (data.recurringId) return { href: '/recurring', label: 'View recurring', icon: 'calendar-sync' };
   return null;
 };

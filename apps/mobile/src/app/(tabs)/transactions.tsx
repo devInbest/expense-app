@@ -6,6 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { qk } from '@expense/api-client';
 import type { RoomSpendingItemDTO, TransactionType, TransferDTO } from '@expense/shared';
+import { ActivityFilterSheet, appliedChips, DEFAULT_FILTERS, isFiltered, narrows, resolveRange, toTransactionFilter, type ActivityFilters } from '@/components/ActivityFilters';
 import { Money, RoomExpenseRow, TransactionRow, TransferRow } from '@/components/finance';
 import { SyncBanner } from '@/components/SyncBanner';
 import { TabHeader } from '@/components/TabHeader';
@@ -16,6 +17,7 @@ import {
   Chip,
   EmptyState,
   Fab,
+  Field,
   Glass,
   Icon,
   IconButton,
@@ -30,9 +32,9 @@ import { useCategories, useLocalQuery, useSpendingSummary } from '@/hooks/data';
 import { useAccounts } from '@/lib/accounts';
 import { api } from '@/lib/api';
 import { useUser } from '@/lib/auth';
-import { formatDay, formatMonth, iso, monthRange } from '@/lib/dates';
+import { formatDay, formatMonth, iso } from '@/lib/dates';
 import { syncNow } from '@/lib/sync';
-import { listTransactions, type LocalTransaction } from '@/lib/transactions';
+import { listTransactions, totalTransactions, type LocalTransaction } from '@/lib/transactions';
 import { radius, spacing, useTheme } from '@/theme';
 
 const PAGE = 100;
@@ -122,7 +124,8 @@ function Collapsible({ open, children }: { open: boolean; children: ReactNode })
   );
 }
 
-function MonthCard({ from, to, count }: { from: Date; to: Date; count: number }) {
+/** The period Activity shows. `title` replaces the month name for other ranges, where "days left" doesn't apply. */
+function MonthCard({ from, to, count, title, showDaysLeft = true }: { from: Date; to: Date; count: number; title?: string; showDaysLeft?: boolean }) {
   const { colors } = useTheme();
   const totalDays = Math.round((to.getTime() - from.getTime()) / 86_400_000);
   const day = new Date().getDate();
@@ -164,23 +167,25 @@ function MonthCard({ from, to, count }: { from: Date; to: Date; count: number })
         </View>
         <View style={{ flex: 1 }}>
           <AppText variant="heading" color={colors.onPrimary}>
-            {formatMonth(from)}
+            {title ?? formatMonth(from)}
           </AppText>
           <AppText variant="caption" color={colors.onPrimary} numberOfLines={1} style={{ opacity: 0.85 }}>
             {count} {count === 1 ? 'Transaction' : 'Transactions'}
           </AppText>
         </View>
-        <View
-          style={{
-            backgroundColor: 'rgba(255,255,255,0.95)',
-            borderRadius: radius.pill,
-            paddingHorizontal: spacing.md,
-            paddingVertical: 5,
-          }}>
-          <AppText variant="caption" color={colors.primaryDeep} style={{ fontWeight: '800' }}>
-            {left === 0 ? 'Last day' : `${left} ${left === 1 ? 'day' : 'days'} left`}
-          </AppText>
-        </View>
+        {showDaysLeft ? (
+          <View
+            style={{
+              backgroundColor: 'rgba(255,255,255,0.95)',
+              borderRadius: radius.pill,
+              paddingHorizontal: spacing.md,
+              paddingVertical: 5,
+            }}>
+            <AppText variant="caption" color={colors.primaryDeep} style={{ fontWeight: '800' }}>
+              {left === 0 ? 'Last day' : `${left} ${left === 1 ? 'day' : 'days'} left`}
+            </AppText>
+          </View>
+        ) : null}
       </Row>
     </View>
   );
@@ -243,11 +248,25 @@ export default function Transactions() {
   const [limit, setLimit] = useState(PAGE);
   const [refreshing, setRefreshing] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [filters, setFilters] = useState<ActivityFilters>(DEFAULT_FILTERS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const currency = user.defaultCurrency;
 
-  const month = monthRange(new Date(), 0);
-  const range = iso(month);
+  const { range: rangeKey, customFrom, customTo } = filters;
+  const period = useMemo(() => resolveRange({ ...DEFAULT_FILTERS, range: rangeKey, customFrom, customTo }), [rangeKey, customFrom, customTo]);
+  const range = iso(period);
+  const narrowed = narrows(filters);
+  const filtered = isFiltered(filters);
+  const txFilter = useMemo(() => toTransactionFilter(filters, currency), [filters, currency]);
+  const filterKey = JSON.stringify(txFilter);
+  // Self transfers only match a date range or an account (as either end).
+  const transfersMatch = !filters.method && !filters.recipient.trim() && !filters.min.trim() && !filters.max.trim() && !filters.search.trim();
+  const chips = appliedChips(filters, accounts, currency);
 
-  const { data: items } = useLocalQuery(() => listTransactions({ ...range, type, limit }), [range.from, type, limit]);
+  const { data: items } = useLocalQuery(() => listTransactions({ ...range, type, limit, ...txFilter }), [range.from, range.to, type, limit, filterKey]);
+  // With narrowing filters, the totals are exactly what's listed (room shares can't be matched, so they're out).
+  const { data: filteredTotals } = useLocalQuery(() => totalTransactions({ ...range, ...txFilter }), [range.from, range.to, filterKey]);
   const roomItems = useQuery({
     queryKey: qk.roomSpendingItems(range.from, range.to),
     queryFn: () => api.rooms.spendingItems({ from: range.from, to: range.to }),
@@ -257,12 +276,18 @@ export default function Transactions() {
   const transfers = useQuery({
     queryKey: qk.transfers(range.from, range.to),
     queryFn: () => api.transfers.list({ from: range.from, to: range.to }),
-    enabled: showTransfers,
+    enabled: showTransfers && transfersMatch,
     staleTime: 60_000,
   });
-  const { data: summary, reload: reloadSummary } = useSpendingSummary(range.from, range.to);
+  const { data: monthSummary, reload: reloadSummary } = useSpendingSummary(range.from, range.to);
+  const summary = narrowed ? filteredTotals : monthSummary;
+  const accountFilter = filters.account;
   const sections = useMemo(() => {
-    const rooms = !showLogs || type === 'income' ? [] : (roomItems.data ?? []);
+    const rooms = !showLogs || type === 'income' || narrowed ? [] : (roomItems.data ?? []);
+    const shownTransfers =
+      !showTransfers || !transfersMatch
+        ? []
+        : (transfers.data ?? []).filter((t) => !accountFilter || t.fromAccount === accountFilter || t.toAccount === accountFilter);
     const feed: FeedItem[] = [
       ...(showLogs ? (items ?? []) : []).map((tx) => ({
         kind: 'tx' as const,
@@ -276,7 +301,7 @@ export default function Transactions() {
         at: room.occurredAt,
         room,
       })),
-      ...(showTransfers ? (transfers.data ?? []) : []).map((transfer) => ({
+      ...shownTransfers.map((transfer) => ({
         kind: 'transfer' as const,
         key: `transfer-${transfer._id}`,
         at: transfer.occurredAt,
@@ -295,7 +320,7 @@ export default function Transactions() {
       total: data.reduce((s, i) => s + (i.kind === 'room' ? i.room.share : i.kind === 'tx' && i.tx.type === 'expense' ? i.tx.amount : 0), 0),
       data,
     }));
-  }, [items, roomItems.data, transfers.data, type, showLogs, showTransfers]);
+  }, [items, roomItems.data, transfers.data, type, showLogs, showTransfers, narrowed, transfersMatch, accountFilter]);
 
   const toggleDay = (key: string) =>
     setCollapsed((prev) => {
@@ -322,7 +347,7 @@ export default function Transactions() {
             trailing={<IconButton glass icon="trash-can-outline" label="Bin" color={colors.danger} onPress={() => router.push('/bin')} />}
           />
           <Appear>
-            <MonthCard from={month.from} to={month.to} count={summary?.count ?? 0} />
+            <MonthCard from={period.from} to={period.to} count={summary?.count ?? 0} title={period.label} showDaysLeft={period.currentMonth} />
           </Appear>
           <Appear index={1}>
             <Row gap={spacing.md}>
@@ -341,8 +366,54 @@ export default function Transactions() {
                   <Chip key={t.value} label={t.label} selected={tab === t.value} onPress={() => setTab(t.value)} />
                 ))}
               </ScrollView>
+              <IconButton
+                glass
+                icon={searchOpen ? 'close' : 'magnify'}
+                label={searchOpen ? 'Close search' : 'Search'}
+                onPress={() => {
+                  if (searchOpen) setFilters((f) => ({ ...f, search: '' }));
+                  setSearchOpen((o) => !o);
+                }}
+              />
+              <View>
+                <IconButton glass icon="tune-variant" label="Filters" color={filtered ? colors.primary : undefined} onPress={() => setFiltersOpen(true)} />
+                {filtered ? (
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      top: 2,
+                      right: 2,
+                      width: 10,
+                      height: 10,
+                      borderRadius: 5,
+                      backgroundColor: colors.primary,
+                      borderWidth: 2,
+                      borderColor: colors.background,
+                    }}
+                  />
+                ) : null}
+              </View>
             </Row>
           </Appear>
+          {searchOpen ? (
+            <Field
+              value={filters.search}
+              onChangeText={(search) => setFilters((f) => ({ ...f, search }))}
+              placeholder="Search notes or Paid To"
+              autoFocus
+              autoCorrect={false}
+              returnKeyType="search"
+            />
+          ) : null}
+          {chips.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+              {chips.map((c) => (
+                <Chip key={c.key} label={c.label} icon="close" selected onPress={() => setFilters((f) => ({ ...f, ...c.clear }))} />
+              ))}
+              {chips.length > 1 ? <Chip label="Clear all" onPress={() => setFilters((f) => ({ ...DEFAULT_FILTERS, search: f.search }))} /> : null}
+            </ScrollView>
+          ) : null}
           <SyncBanner />
         </View>
         <RevealScope scrollY={reveal.scrollY}>
@@ -454,11 +525,23 @@ export default function Transactions() {
             }}
             ListEmptyComponent={
               <View style={{ flex: 1, justifyContent: 'center' }}>
-                <EmptyState icon={tab === 'transfer' ? 'swap-horizontal' : 'text-box-search-outline'} title="Nothing is Here" message={EMPTY_TEXT[tab]} />
+                <EmptyState
+                  icon={tab === 'transfer' ? 'swap-horizontal' : 'text-box-search-outline'}
+                  title="Nothing is Here"
+                  message={filtered || filters.search.trim() ? 'Nothing matches these filters.' : EMPTY_TEXT[tab]}
+                />
               </View>
             }
           />
         </RevealScope>
+        <ActivityFilterSheet
+          visible={filtersOpen}
+          value={filters}
+          onChange={setFilters}
+          onClose={() => setFiltersOpen(false)}
+          accounts={accounts}
+          currency={currency}
+        />
         <Fab
           label="Add transaction"
           onPress={() =>

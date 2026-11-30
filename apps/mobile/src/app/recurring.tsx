@@ -28,6 +28,8 @@ import { trackFeature } from '@/lib/analytics';
 import { api, errorMessage, showError } from '@/lib/api';
 import { useUser } from '@/lib/auth';
 import { formatDate } from '@/lib/dates';
+import { useSubscriptionSuggestions } from '@/lib/subscriptions';
+import { SubscriptionCard } from '@/components/SubscriptionCard';
 import { spacing, useTheme } from '@/theme';
 
 const FREQ_LABEL: Record<RecurringFrequency, string> = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' };
@@ -39,6 +41,7 @@ export default function Recurring() {
   const { byId } = useCategories();
   const rules = useQuery({ queryKey: qk.recurring, queryFn: api.recurring.list });
   const [creating, setCreating] = useState(false);
+  const subscriptions = useSubscriptionSuggestions();
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: qk.recurring });
   const toggle = useMutation({
@@ -54,6 +57,19 @@ export default function Recurring() {
   return (
     <View style={{ flex: 1 }}>
       <Screen edges={[]} contentStyle={{ flexGrow: 1, paddingBottom: spacing.lg }}>
+        {subscriptions.suggestions.length ? (
+          <Section title="Looks like subscriptions">
+            {subscriptions.suggestions.map((s) => (
+              <SubscriptionCard
+                key={s.key}
+                suggestion={s}
+                accepting={subscriptions.accept.isPending && subscriptions.accept.variables?.key === s.key}
+                onAccept={() => subscriptions.accept.mutate(s, { onError: (err) => showError(err) })}
+                onDismiss={() => subscriptions.dismiss(s.key)}
+              />
+            ))}
+          </Section>
+        ) : null}
         {rules.data?.length ? (
           rules.data.map((r) => {
             const cat = byId.get(r.template.categoryId) ?? UNKNOWN_CATEGORY;
@@ -62,7 +78,7 @@ export default function Recurring() {
                 <Row>
                   <CategoryIcon icon={cat.icon} color={cat.color} size={36} />
                   <View style={{ flex: 1 }}>
-                    <AppText variant="subheading">{r.template.note || cat.name}</AppText>
+                    <AppText variant="subheading">{r.template.recipient || r.template.note || cat.name}</AppText>
                     <AppText variant="caption" muted>
                       {formatMoney(r.template.amount, user.defaultCurrency)} · {FREQ_LABEL[r.frequency]}
                       {r.active ? ` · next ${formatDate(r.nextRunAt)}` : ' · paused'}

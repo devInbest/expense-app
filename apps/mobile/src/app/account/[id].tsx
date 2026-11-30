@@ -8,11 +8,17 @@ import { PaymentCard } from '@/components/PaymentCard';
 import { popup } from '@/components/popup';
 import { formatMoney } from '@expense/shared';
 import { AppText, Appear, BackdropSlice, Banner, Button, Card, Divider, ProgressBar, Row, Screen, TAB_BAR_FADE } from '@/components/ui';
-import { ACCOUNT_KIND_LABEL, accountLabel, useAccounts } from '@/lib/accounts';
+import { ACCOUNT_KIND_LABEL, accountLabel, nextCardDue, ordinalDay, useAccounts } from '@/lib/accounts';
 import { useUser } from '@/lib/auth';
 import { useBalances } from '@/lib/balances';
 import { formatDate } from '@/lib/dates';
 import { spacing, useTheme } from '@/theme';
+
+const dueText = (dueDay: number) => {
+  const { due, daysLeft } = nextCardDue(dueDay);
+  const when = daysLeft === 0 ? 'today' : daysLeft === 1 ? 'tomorrow' : `in ${daysLeft} days`;
+  return `${formatDate(due.toISOString())} (${when})`;
+};
 
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
@@ -136,6 +142,9 @@ export default function AccountView() {
               <>
                 <Divider />
                 <DetailRow label="Card limit" value={account.creditLimit ? fmt(account.creditLimit) : '—'} />
+                <DetailRow label="Statement day" value={account.statementDay ? `${ordinalDay(account.statementDay)} of the month` : '—'} />
+                <DetailRow label="Due day" value={account.dueDay ? `${ordinalDay(account.dueDay)} of the month` : '—'} />
+                {account.dueDay ? <DetailRow label="Next bill due" value={dueText(account.dueDay)} /> : null}
               </>
             ) : null}
           </Card>

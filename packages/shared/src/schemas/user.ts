@@ -13,6 +13,8 @@ export const notificationPrefsSchema = z.object({
   roomActivity: z.boolean().optional(),
   budgetAlerts: z.boolean().optional(),
   recurringReminders: z.boolean().optional(),
+  billReminders: z.boolean().optional(),
+  monthlySummary: z.boolean().optional(),
   productUpdates: z.boolean().optional(),
 });
 export type NotificationPrefs = Required<z.infer<typeof notificationPrefsSchema>>;
@@ -40,6 +42,10 @@ export const paymentAccountSchema = z.object({
   balance: balanceAnchorSchema.optional(),
   /** Credit cards only: the card's limit, in minor units. */
   creditLimit: z.number().int().min(0).max(LIMITS.MAX_AMOUNT_MINOR).optional(),
+  /** Credit cards only: day of the month the statement is generated (1–31; short months use their last day). */
+  statementDay: z.number().int().min(1).max(31).optional(),
+  /** Credit cards only: day of the month the bill is due; a reminder is sent a few days before. */
+  dueDay: z.number().int().min(1).max(31).optional(),
 });
 export type PaymentAccount = z.infer<typeof paymentAccountSchema>;
 

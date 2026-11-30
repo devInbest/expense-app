@@ -156,6 +156,8 @@ export const NOTIFICATION_TYPES = {
   SETTLEMENT_CONFIRMED: 'settlement_confirmed',
   BUDGET_THRESHOLD: 'budget_threshold',
   RECURRING_CREATED: 'recurring_created',
+  CARD_DUE: 'card_due',
+  MONTHLY_SUMMARY: 'monthly_summary',
   MEMBER_REMOVED: 'member_removed',
   ROOM_DELETED: 'room_deleted',
   BROADCAST: 'broadcast',

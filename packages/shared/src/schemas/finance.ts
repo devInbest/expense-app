@@ -122,6 +122,10 @@ export const recurringTemplateSchema = z.object({
   categoryId: objectIdSchema,
   note: noteSchema,
   paymentMethod: z.enum(PAYMENT_METHOD_VALUES).default('upi'),
+  /** "Paid To" for each generated transaction (e.g. Netflix). */
+  recipient: z.string().trim().max(LIMITS.MAX_RECIPIENT_LENGTH).optional().default(''),
+  /** Saved bank account / card it's paid from, so generated entries count toward that balance. */
+  accountId: z.string().trim().max(64).optional().default(''),
 });
 
 export const createRecurringSchema = z.object({
@@ -133,8 +137,22 @@ export const createRecurringSchema = z.object({
 });
 export type CreateRecurringInput = z.input<typeof createRecurringSchema>;
 
+/**
+ * Editing a template: only the fields sent change. Deliberately no defaults here, so a field that
+ * isn't sent (type, payment method, "Paid To"…) keeps its saved value instead of being reset.
+ */
+export const recurringTemplatePatchSchema = z.object({
+  type: z.enum(TRANSACTION_TYPE_VALUES).optional(),
+  amount: amountSchema.optional(),
+  categoryId: objectIdSchema.optional(),
+  note: z.string().trim().max(LIMITS.MAX_NOTE_LENGTH).optional(),
+  paymentMethod: z.enum(PAYMENT_METHOD_VALUES).optional(),
+  recipient: z.string().trim().max(LIMITS.MAX_RECIPIENT_LENGTH).optional(),
+  accountId: z.string().trim().max(64).optional(),
+});
+
 export const updateRecurringSchema = z.object({
-  template: recurringTemplateSchema.partial().optional(),
+  template: recurringTemplatePatchSchema.optional(),
   active: z.boolean().optional(),
   endDate: dateSchema.nullable().optional(),
 });

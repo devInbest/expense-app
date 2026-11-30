@@ -15,6 +15,8 @@ import { linkPhoneInvitesToUser } from '../rooms/invite.service';
 import { removeUserFromAllRooms } from '../rooms/room.service';
 import { RoomInvite } from '../rooms/room.models';
 import { Transaction } from '../transactions/transaction.model';
+import { CardReminder } from '../cards/cardReminder.service';
+import { MonthlySummarySent } from '../insights/monthlySummary.service';
 import { Transfer } from '../transfers/transfer.model';
 import { User, type UserDoc } from './user.model';
 
@@ -91,6 +93,8 @@ export const deleteAccount = async (user: UserDoc, req: Request) => {
     Transaction.deleteMany({ userId }),
     BankTransaction.deleteMany({ userId }),
     MerchantRule.deleteMany({ userId }),
+    CardReminder.deleteMany({ userId }),
+    MonthlySummarySent.deleteMany({ userId }),
     Budget.deleteMany({ ownerType: 'user', ownerId: userId }),
     RecurringRule.deleteMany({ ownerType: 'user', ownerId: userId }),
     Transfer.deleteMany({ userId }),

@@ -11,6 +11,8 @@ export const LIMITS = {
   MAX_NOTE_LENGTH: 500,
   MAX_RECIPIENT_LENGTH: 100,
   MAX_BUDGET_NOTE_LENGTH: 200,
+  /** Credit card bill reminders go out this many days before the due date. */
+  CARD_DUE_REMIND_DAYS: 3,
   MAX_PAYMENT_ACCOUNTS: 20,
   /** Self transfers can be dated at most this many months back. */
   TRANSFER_MAX_MONTHS_BACK: 6,

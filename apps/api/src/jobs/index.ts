@@ -1,4 +1,6 @@
 import { Budget } from '../modules/budgets/budget.model';
+import { sendCardDueReminders } from '../modules/cards/cardReminder.service';
+import { sendMonthlySummaries } from '../modules/insights/monthlySummary.service';
 import { checkBudgetAlerts } from '../modules/budgets/budget.service';
 import { runRecurringRules } from '../modules/recurring/recurring.service';
 import { expireInvites } from '../modules/rooms/invite.service';
@@ -23,6 +25,8 @@ export const JOBS: Record<string, () => Promise<unknown>> = {
   recurring: runRecurringRules,
   budgets: sweepBudgetAlerts,
   invites: expireInvites,
+  cards: () => sendCardDueReminders(),
+  summaries: () => sendMonthlySummaries(),
   stats: refreshDailyStats,
 };
 
