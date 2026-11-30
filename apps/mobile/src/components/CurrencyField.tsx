@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { CURRENCIES, getCurrency } from '@expense/shared';
 import { popup } from '@/components/popup';
@@ -40,10 +40,12 @@ export function CurrencyField({
   const active = lockable && unlocked;
   const info = getCurrency(value);
 
-  useEffect(() => {
-    if (!controlled || editing) return;
-    setOpen(false);
-  }, [controlled, editing]);
+  // Locking the field from outside closes the picker (adjusting state on prop change, without an effect).
+  const [prevEditing, setPrevEditing] = useState(editing);
+  if (editing !== prevEditing) {
+    setPrevEditing(editing);
+    if (controlled && !editing) setOpen(false);
+  }
 
   const unlock = () => {
     if (controlled) {

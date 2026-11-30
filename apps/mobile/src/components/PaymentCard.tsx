@@ -34,7 +34,16 @@ function Chip() {
  * A saved account drawn as a payment card in its bank's / card's colours (see `cardThemes`),
  * marked DEBIT for bank accounts and CREDIT for credit cards.
  */
-export function PaymentCard({ account, holder }: { account: PaymentAccount; holder: string }) {
+export function PaymentCard({
+  account,
+  holder,
+  balance,
+}: {
+  account: PaymentAccount;
+  holder: string;
+  /** Shown bottom-right in place of the bank / card icon, e.g. { label: 'BALANCE', value: '₹25,000' }. */
+  balance?: { label: string; value: string };
+}) {
   const credit = account.kind === 'card';
   // Bank / card colours come from the name ("SBI Savings" → SBI blue, "Axis Neo" → Neo pink).
   const theme = cardThemeFor(account);
@@ -110,7 +119,18 @@ export function PaymentCard({ account, holder }: { account: PaymentAccount; hold
             {holder.toUpperCase()}
           </AppText>
         </View>
-        <Icon name={credit ? 'credit-card-outline' : 'bank'} size={28} color={ON_CARD} />
+        {balance ? (
+          <View style={{ alignItems: 'flex-end', maxWidth: '50%' }}>
+            <AppText color={ON_CARD_MUTED} style={{ fontSize: 10, fontWeight: '700', letterSpacing: 1.2 }}>
+              {balance.label}
+            </AppText>
+            <AppText color={ON_CARD} numberOfLines={1} adjustsFontSizeToFit style={{ fontWeight: '800', fontSize: 17, fontVariant: ['tabular-nums'] }}>
+              {balance.value}
+            </AppText>
+          </View>
+        ) : (
+          <Icon name={credit ? 'credit-card-outline' : 'bank'} size={28} color={ON_CARD} />
+        )}
       </Row>
     </View>
   );

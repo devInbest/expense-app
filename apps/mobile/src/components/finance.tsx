@@ -1,6 +1,9 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useMemo, useState, type ReactNode } from 'react';
 import { FlatList, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+// Sideways sliders use gesture-handler's ScrollView so they still swipe inside swipe-to-close sheets,
+// where the sheet's own gestures would otherwise swallow a plain ScrollView's horizontal drag.
+import { ScrollView as SliderScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaFrame } from 'react-native-safe-area-context';
 import { formatMoney, getCurrency, type CategoryDTO, type PaymentAccount, type RoomSpendingItemDTO, type TransactionType, type TransferDTO } from '@expense/shared';
 import { UNKNOWN_CATEGORY } from '@/hooks/data';
@@ -194,7 +197,7 @@ export function CategoryPicker({
         ) : null
       }>
       {hint}
-      <ScrollView
+      <SliderScrollView
         horizontal
         nestedScrollEnabled
         showsHorizontalScrollIndicator={false}
@@ -204,7 +207,7 @@ export function CategoryPicker({
         {inline.map((c) => (
           <CategoryTile key={c._id} category={c} selected={c._id === value} onPress={() => onChange(c._id)} width={84} />
         ))}
-      </ScrollView>
+      </SliderScrollView>
       <Sheet visible={open} showClose={false} dragToDismiss onClose={close}>
         {categories.length > 8 ? (
           <Field placeholder="Search categories" value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" />
@@ -498,11 +501,25 @@ export function TransferRow({ transfer, accounts, onPress }: { transfer: Transfe
   );
 }
 
-/** Pick one end of a self transfer: a slider of tiles for Cash and each saved bank account / card. */
-export function EndpointPicker({ endpoints, value, onChange }: { endpoints: TransferEndpoint[]; value: string; onChange: (id: string) => void }) {
+/**
+ * Pick one end of a self transfer: a slider of tiles for Cash and each saved bank account / card.
+ * `end` colours the selected tile: red for where the money leaves, green for where it arrives.
+ */
+export function EndpointPicker({
+  endpoints,
+  value,
+  onChange,
+  end,
+}: {
+  endpoints: TransferEndpoint[];
+  value: string;
+  onChange: (id: string) => void;
+  end: 'from' | 'to';
+}) {
   const { colors } = useTheme();
+  const tone = end === 'from' ? colors.danger : colors.income;
   return (
-    <ScrollView
+    <SliderScrollView
       horizontal
       nestedScrollEnabled
       showsHorizontalScrollIndicator={false}
@@ -526,17 +543,17 @@ export function EndpointPicker({ endpoints, value, onChange }: { endpoints: Tran
               paddingHorizontal: spacing.xs,
               borderRadius: radius.md,
               borderWidth: 1.5,
-              borderColor: selected ? colors.primary : colors.glassBorder,
-              backgroundColor: selected ? `${colors.primary}1A` : colors.glass,
-              boxShadow: selected ? `0 6px 16px ${colors.primary}33` : undefined,
+              borderColor: selected ? tone : colors.glassBorder,
+              backgroundColor: selected ? `${tone}1A` : colors.glass,
+              boxShadow: selected ? `0 6px 16px ${tone}33` : undefined,
             }}>
-            <CategoryIcon icon={e.icon} color={colors.primary} size={36} />
+            <CategoryIcon icon={e.icon} color={selected ? tone : colors.primary} size={36} />
             <AppText variant="caption" numberOfLines={1} style={{ maxWidth: '100%' }}>
               {e.label}
             </AppText>
           </Pressable>
         );
       })}
-    </ScrollView>
+    </SliderScrollView>
   );
 }

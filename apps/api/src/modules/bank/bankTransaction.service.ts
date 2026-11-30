@@ -19,6 +19,7 @@ import { createTransaction } from '../transactions/transaction.service';
 import { createTransfer } from '../transfers/transfer.service';
 import type { UserDoc } from '../users/user.model';
 import { BankTransaction, MerchantRule, toBankTransactionDTO, type BankTransactionAttrs } from './bankTransaction.model';
+import { rememberCategory } from './merchantRules';
 
 type IngestItem = z.output<typeof bankTransactionInputSchema>;
 type ListQuery = z.output<typeof listBankTransactionsQuerySchema>;
@@ -90,14 +91,6 @@ export const getBankTransaction = async (userId: unknown, id: string) => {
   const doc = await findOwn(userId, id);
   const suggestions = doc.status === 'pending' ? await suggestionsFor(userId, [doc]) : new Map<string, Suggestion>();
   return toBankTransactionDTO(doc, suggestions.get(String(doc._id)));
-};
-
-const rememberCategory = (userId: unknown, counterparty: string, categoryId: string | undefined, type: 'expense' | 'income') => {
-  const key = merchantKey(counterparty);
-  if (!key || !categoryId) return;
-  MerchantRule.updateOne({ userId, key, type }, { $set: { categoryId } }, { upsert: true }).catch((err) =>
-    console.error('Failed to save merchant rule:', err.message),
-  );
 };
 
 /** Creates what the user picked and marks the bank transaction as handled. */

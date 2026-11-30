@@ -118,7 +118,6 @@ export default function TransferView() {
   const confirmDelete = () =>
     popup.confirm({
       title: 'Delete this transfer?',
-      message: 'It will be removed from your self transfers and activity.',
       icon: 'trash-can-outline',
       confirmLabel: 'Delete',
       destructive: true,

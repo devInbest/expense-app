@@ -60,8 +60,13 @@ export type PaymentAccountKind = (typeof PAYMENT_ACCOUNT_KINDS)[keyof typeof PAY
 export const PAYMENT_ACCOUNT_KIND_VALUES = values(PAYMENT_ACCOUNT_KINDS);
 
 /** The saved-account kind a payment method draws from, if any. */
+/** Which kind of saved account a payment method draws on. UPI moves money in and out of a bank account. */
 export const accountKindForMethod = (method: PaymentMethod): PaymentAccountKind | null =>
-  method === PAYMENT_METHODS.BANK ? PAYMENT_ACCOUNT_KINDS.BANK : method === PAYMENT_METHODS.CARD ? PAYMENT_ACCOUNT_KINDS.CARD : null;
+  method === PAYMENT_METHODS.BANK || method === PAYMENT_METHODS.UPI
+    ? PAYMENT_ACCOUNT_KINDS.BANK
+    : method === PAYMENT_METHODS.CARD
+      ? PAYMENT_ACCOUNT_KINDS.CARD
+      : null;
 
 export const BANK_TXN_DIRECTIONS = { DEBIT: 'debit', CREDIT: 'credit' } as const;
 export type BankTxnDirection = (typeof BANK_TXN_DIRECTIONS)[keyof typeof BANK_TXN_DIRECTIONS];

@@ -1,6 +1,12 @@
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { DEFAULT_CURRENCY, PAYMENT_ACCOUNT_KIND_VALUES, USER_STATUS_VALUES, type PaymentAccountKind, type UserDTO } from '@expense/shared';
 
+/** A balance the user entered and when; see `balanceAnchorSchema` in shared. */
+const balanceAnchor = new mongoose.Schema({ amount: { type: Number, required: true }, asOf: { type: Date, required: true } }, { _id: false });
+
+const toAnchorDTO = (a: { amount: number; asOf: Date } | null | undefined) =>
+  a && typeof a.amount === 'number' && a.asOf ? { amount: a.amount, asOf: new Date(a.asOf).toISOString() } : undefined;
+
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, trim: true, default: '' },
@@ -11,6 +17,8 @@ const userSchema = new mongoose.Schema(
     googleId: { type: String },
     avatarUrl: { type: String },
     upiId: { type: String, trim: true },
+    /** Cash in hand: the amount the user entered and when (the app adds later transactions). */
+    cashBalance: { type: balanceAnchor, default: null },
     /** Bank accounts and cards: nickname + last 4 digits only. */
     accounts: {
       type: [
@@ -20,6 +28,9 @@ const userSchema = new mongoose.Schema(
           kind: { type: String, enum: PAYMENT_ACCOUNT_KIND_VALUES, required: true },
           name: { type: String, required: true, trim: true },
           last4: { type: String, default: '' },
+          /** Running balance starting point (amount owed, for a card). */
+          balance: { type: balanceAnchor, default: undefined },
+          creditLimit: { type: Number },
         },
       ],
       default: [],
@@ -78,6 +89,14 @@ export const toUserDTO = (u: UserDoc | (UserAttrs & { _id: unknown })): UserDTO 
     productUpdates: u.notificationPrefs?.productUpdates ?? true,
   },
   upiId: u.upiId ?? undefined,
-  accounts: (u.accounts ?? []).map((a) => ({ id: a.id, kind: a.kind as PaymentAccountKind, name: a.name, last4: a.last4 ?? '' })),
+  cashBalance: toAnchorDTO(u.cashBalance),
+  accounts: (u.accounts ?? []).map((a) => ({
+    id: a.id,
+    kind: a.kind as PaymentAccountKind,
+    name: a.name,
+    last4: a.last4 ?? '',
+    balance: toAnchorDTO(a.balance),
+    creditLimit: a.creditLimit ?? undefined,
+  })),
   createdAt: new Date(u.createdAt as Date).toISOString(),
 });

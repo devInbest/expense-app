@@ -9,8 +9,8 @@ import { useUser } from '@/lib/auth';
 import { setThemeMode } from '@/lib/themeMode';
 import { spacing, useTheme } from '@/theme';
 
-/** Header shared by the main tabs: profile avatar, title, extra actions, theme toggle and notifications. */
-export function TabHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
+/** Header shared by the main tabs: profile avatar, title, extra actions, theme toggle, notifications, then `trailing`. */
+export function TabHeader({ title, subtitle, actions, trailing }: { title: string; subtitle?: string; actions?: ReactNode; trailing?: ReactNode }) {
   const user = useUser();
   const { colors, dark } = useTheme();
   const notifications = useQuery({ queryKey: qk.notifications, queryFn: () => api.notifications.list() });
@@ -68,6 +68,7 @@ export function TabHeader({ title, subtitle, actions }: { title: string; subtitl
             </View>
           ) : null}
         </View>
+        {trailing}
       </Row>
     </Appear>
   );

@@ -6,8 +6,9 @@ import { popup } from '@/components/popup';
 import { defaultPaymentMethod, fromMinor, paymentMethodsForUser, toMinor, type PaymentMethod, type TransactionType, LIMITS } from '@expense/shared';
 import { AccountPicker, AmountInput, CategoryPicker, DateField } from '@/components/finance';
 import { TransferFields } from '@/components/TransferFields';
-import { Appear, Button, Chip, ErrorText, Field, Glass, Loading, Row, Screen, Section, Segmented } from '@/components/ui';
+import { AppText, Appear, Button, Chip, ErrorText, Field, Glass, Loading, Row, Screen, Section, Segmented } from '@/components/ui';
 import { useCategories, useLocalQuery } from '@/hooks/data';
+import { useCategorySuggestion } from '@/lib/categorySuggest';
 import { accountsForMethod, defaultAccountId, useAccounts } from '@/lib/accounts';
 import { trackFeature } from '@/lib/analytics';
 import { errorMessage, isOffline } from '@/lib/api';
@@ -56,7 +57,7 @@ function TransactionFormBody({ existing, initialKind = 'expense' }: { existing?:
   const type: TransactionType = kind === 'income' ? 'income' : 'expense';
   const [maxDate] = useState(() => new Date(Date.now() + 86_400_000));
   const [amount, setAmount] = useState(existing ? String(fromMinor(existing.amount, existing.currency)) : '');
-  const [categoryId, setCategoryId] = useState<string | undefined>(existing?.categoryId);
+  const [pickedCategory, setPickedCategory] = useState<string | undefined>(existing?.categoryId);
   const [recipient, setRecipient] = useState(existing?.recipient ?? '');
   const [note, setNote] = useState(existing?.note ?? '');
   const [method, setMethod] = useState<PaymentMethod>(existing?.paymentMethod ?? defaultPaymentMethod(user));
@@ -71,6 +72,9 @@ function TransactionFormBody({ existing, initialKind = 'expense' }: { existing?:
 
   const currency = existing?.currency ?? user.defaultCurrency;
   const visibleCategories = useMemo(() => categories.filter((c) => c.type === type), [categories, type]);
+  // Until a category is picked by hand, follow the one used last time for whoever is in "Paid To".
+  const suggestion = useCategorySuggestion(recipient, type, visibleCategories);
+  const categoryId = pickedCategory ?? suggestion;
   const paymentMethods = useMemo(() => paymentMethodsForUser(user, method), [user, method]);
 
   const save = async () => {
@@ -156,7 +160,7 @@ function TransactionFormBody({ existing, initialKind = 'expense' }: { existing?:
             onChange={(k) => {
               if (k === kind) return;
               setKind(k);
-              setCategoryId(undefined);
+              setPickedCategory(undefined);
               setError(null);
             }}
           />
@@ -169,7 +173,19 @@ function TransactionFormBody({ existing, initialKind = 'expense' }: { existing?:
       ) : (
         <>
           <Appear index={1}>
-            <CategoryPicker key={type} categories={visibleCategories} value={categoryId} onChange={setCategoryId} />
+            <CategoryPicker
+              key={type}
+              categories={visibleCategories}
+              value={categoryId}
+              onChange={setPickedCategory}
+              hint={
+                !pickedCategory && suggestion ? (
+                  <AppText variant="caption" muted>
+                    Picked from the last time you {type === 'income' ? 'were paid by' : 'paid'} {recipient.trim()}
+                  </AppText>
+                ) : null
+              }
+            />
           </Appear>
 
           <Appear index={2} style={{ gap: spacing.lg }}>

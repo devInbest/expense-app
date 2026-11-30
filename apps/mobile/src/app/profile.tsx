@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { Platform, Pressable, View } from 'react-native';
 import { popup } from '@/components/popup';
@@ -7,6 +8,7 @@ import { ProfilePhoto } from '@/components/ProfilePhoto';
 import { AppText, Appear, Button, Card, Divider, Glass, Icon, ListItem, Screen, Section, Segmented, ToggleRow } from '@/components/ui';
 import { useSyncStatus } from '@/hooks/data';
 import { api, showError } from '@/lib/api';
+import { getLockMethod, setAppLockEnabled, useAppLock, type LockMethod } from '@/lib/appLock';
 import { useAuth, useUser } from '@/lib/auth';
 import { config } from '@/lib/config';
 import { canRateApp, canSendFeedback, openStoreReview, sendFeedback } from '@/lib/store';
@@ -21,6 +23,30 @@ const PREFS: { key: keyof NotificationPrefs; label: string }[] = [
   { key: 'recurringReminders', label: 'Recurring transactions' },
   { key: 'productUpdates', label: 'Product updates' },
 ];
+
+/** "Lock with Fingerprint" (or Face unlock / Face ID / Screen lock): needs an unlock to turn on or off. */
+function AppLockRow() {
+  const { enabled } = useAppLock();
+  const [method, setMethod] = useState<LockMethod | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void getLockMethod().then(setMethod);
+  }, []);
+  if (Platform.OS === 'web') return null;
+
+  const toggle = async (next: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await setAppLockEnabled(next);
+      if (result.status === 'failed') popup.error('App lock', result.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <ToggleRow label={method?.available ? `Lock with ${method.label}` : 'App lock'} value={enabled} disabled={busy} onChange={(v) => void toggle(v)} />;
+}
 
 export default function Profile() {
   const user = useUser();
@@ -161,6 +187,8 @@ export default function Profile() {
 
       <Section title="Security">
         <Card>
+          <AppLockRow />
+          <Divider />
           <ListItem icon="account-outline" title="Account details" onPress={() => router.push('/account')} />
           <Divider />
           <ListItem icon="cellphone-link" title="Devices" onPress={() => router.push('/sessions')} />

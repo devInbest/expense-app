@@ -17,6 +17,7 @@ import {
   type PressableProps,
   type ScrollViewProps,
   type StyleProp,
+  type TextInputInstance,
   type TextInputProps,
   type TextProps,
   type TextStyle,
@@ -790,7 +791,7 @@ export function Field({
   onRequestEdit?: () => void;
 }) {
   const { colors } = useTheme();
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const [focused, setFocused] = useState(false);
   const [unlockedLocal, setUnlockedLocal] = useState(!lockable);
   const controlled = lockable && editing !== undefined;
@@ -799,15 +800,14 @@ export function Field({
   const invalidField = Boolean(error) || invalid;
   const active = focused && unlocked;
 
+  // Focus follows `editing`; the input's own focus/blur events keep `focused` in step.
   useEffect(() => {
     if (!controlled) return;
     if (editing) {
-      setFocused(true);
       // Wait until `editable` flips before focusing — Android ignores focus on a locked input.
       const t = setTimeout(() => inputRef.current?.focus(), 0);
       return () => clearTimeout(t);
     }
-    setFocused(false);
     inputRef.current?.blur();
   }, [controlled, editing]);
 

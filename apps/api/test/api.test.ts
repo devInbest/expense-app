@@ -176,6 +176,42 @@ describe('personal tracking', () => {
     expect(budgets.body.data[0].percent).toBe(85);
   });
 
+  it('keeps account balances, card limits and cash in hand on the profile', async () => {
+    const user = await signUp(app, 'Balances');
+    const asOf = '2026-11-01T10:00:00.000Z';
+    const accounts = [
+      { id: 'bank-account-1', kind: 'bank', name: 'SBI Savings', last4: '1234', balance: { amount: 2500000, asOf } },
+      { id: 'credit-card-1', kind: 'card', name: 'HDFC Regalia', last4: '5678', balance: { amount: 1200000, asOf }, creditLimit: 5000000 },
+      { id: 'bank-account-2', kind: 'bank', name: 'Kotak', last4: '4321' },
+    ];
+    const res = await request(app)
+      .patch(api('/me'))
+      .set(user.auth)
+      .send({ accounts, cashBalance: { amount: 300000, asOf } })
+      .expect(200);
+    expect(res.body.data.accounts).toEqual([
+      { id: 'bank-account-1', kind: 'bank', name: 'SBI Savings', last4: '1234', balance: { amount: 2500000, asOf } },
+      { id: 'credit-card-1', kind: 'card', name: 'HDFC Regalia', last4: '5678', balance: { amount: 1200000, asOf }, creditLimit: 5000000 },
+      { id: 'bank-account-2', kind: 'bank', name: 'Kotak', last4: '4321' },
+    ]);
+    expect(res.body.data.cashBalance).toEqual({ amount: 300000, asOf });
+
+    // An overdrawn bank account can go negative; a limit can't.
+    await request(app)
+      .patch(api('/me'))
+      .set(user.auth)
+      .send({ accounts: [{ ...accounts[0], balance: { amount: -5000, asOf } }] })
+      .expect(200);
+    await request(app)
+      .patch(api('/me'))
+      .set(user.auth)
+      .send({ accounts: [{ ...accounts[1], creditLimit: -1 }] })
+      .expect(400);
+
+    const cleared = await request(app).patch(api('/me')).set(user.auth).send({ cashBalance: null }).expect(200);
+    expect(cleared.body.data.cashBalance).toBeUndefined();
+  });
+
   it('records self transfers between saved accounts and cash, kept out of spending', async () => {
     const user = await signUp(app, 'Mover');
     const accounts = [
@@ -544,6 +580,36 @@ describe('bank transactions', () => {
     // Not counted as spending.
     const tx = await request(app).get(api('/transactions')).set(user.auth).expect(200);
     expect(tx.body.data.items ?? tx.body.data).toHaveLength(0);
+  });
+
+  it('learns the category from a transaction added by hand with a "Paid To" name', async () => {
+    const user = await signUp(app, 'Hand Logger');
+    const cats = await request(app).get(api('/categories')).set(user.auth).expect(200);
+    const travel = cats.body.data.find((c: { key: string }) => c.key === 'transport' || c.key === 'travel') ?? cats.body.data[1];
+    await request(app)
+      .post(api('/transactions'))
+      .set(user.auth)
+      .send({ amount: 24000, categoryId: travel._id, recipient: 'Uber  India', occurredAt: new Date().toISOString() })
+      .expect(201);
+    // A binned transaction doesn't teach anything.
+    const binned = await request(app)
+      .post(api('/transactions'))
+      .set(user.auth)
+      .send({ amount: 100, categoryId: cats.body.data[0]._id, recipient: 'Ola', occurredAt: new Date().toISOString() })
+      .expect(201);
+    await request(app).post(api(`/transactions/${binned.body.data._id}/bin`)).set(user.auth);
+
+    await request(app)
+      .post(api('/bank-transactions/ingest'))
+      .set(user.auth)
+      .send({ items: [item('debit:31000:U1', 'debit', 31000, 'UBER INDIA'), item('credit:31000:U2', 'credit', 31000, 'UBER INDIA')] })
+      .expect(200);
+    const list = await request(app).get(api('/bank-transactions')).set(user.auth).expect(200);
+    const debit = list.body.data.items.find((t: { direction: string }) => t.direction === 'debit');
+    const credit = list.body.data.items.find((t: { direction: string }) => t.direction === 'credit');
+    expect(debit.suggestion).toEqual({ categoryId: travel._id, type: 'expense' });
+    // Learned for spending only: a refund from the same payee isn't guessed as spending.
+    expect(credit.suggestion).toBeNull();
   });
 
   it('ingests without duplicates, saves as personal, remembers the category, and ignores', async () => {

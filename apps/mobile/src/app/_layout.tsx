@@ -9,12 +9,14 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { qk } from '@expense/api-client';
 import { compareVersions } from '@expense/shared';
+import { AppLockScreen } from '@/components/AppLock';
 import { BrandSplash } from '@/components/BrandSplash';
 import { StackHeader } from '@/components/StackHeader';
 import { PopupHost } from '@/components/popup';
 import { AppText, Backdrop, Button, EmptyState } from '@/components/ui';
 import { useAppLifecycle, useBankSmsImport, useNotificationRouting, useScreenTracking } from '@/hooks/lifecycle';
 import { api } from '@/lib/api';
+import { loadAppLock } from '@/lib/appLock';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { config } from '@/lib/config';
 import { queryClient } from '@/lib/queryClient';
@@ -23,6 +25,7 @@ import { spacing, useTheme } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
 void loadThemeMode();
+void loadAppLock();
 
 export default function RootLayout() {
   return (
@@ -71,6 +74,7 @@ function RootNavigator() {
       )}
       <BrandSplash ready={status !== 'loading'} />
       <PopupHost />
+      <AppLockScreen signedIn={signedIn} />
     </View>
   );
 }

@@ -1,17 +1,20 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { AppState, Linking, Platform, View } from 'react-native';
+import { AppState, Linking, Platform, Pressable, View } from 'react-native';
 import { FlatList, RefreshControl } from 'react-native-gesture-handler';
 import { popup } from '@/components/popup';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { qk } from '@expense/api-client';
-import type { BankTxnStatus } from '@expense/shared';
+import type { BankTxnStatus, CategoryDTO } from '@expense/shared';
 import { BankTxnRow, SwipeableBankTxnRow, SwipeableIgnoredBankTxnRow } from '@/components/BankTxnRow';
 import { TabHeader } from '@/components/TabHeader';
-import { AppText, Backdrop, Banner, Button, Card, CategoryIcon, EmptyState, ErrorState, Loading, Row, Segmented, useTabBarInset } from '@/components/ui';
+import { AppText, Backdrop, Banner, Button, Card, CategoryIcon, EmptyState, ErrorState, Icon, Loading, Row, Segmented, useTabBarInset } from '@/components/ui';
+import { useCategories } from '@/hooks/data';
+import { useAccounts } from '@/lib/accounts';
 import { trackFeature } from '@/lib/analytics';
 import { api, errorMessage, showError } from '@/lib/api';
+import { saveBankAsTransaction } from '@/lib/bankLink';
 import { isSmsImportEnabled, requestSmsPermission, RESYNC_DAYS, resyncBankSms, scanBankSms, SMS_ACCESS_KEY, smsImportSupported } from '@/lib/bankSms';
 import { radius, spacing, useTheme } from '@/theme';
 
@@ -29,6 +32,35 @@ const EMPTY_MESSAGE: Record<BankTxnStatus, string> = {
 
 type SetupState = 'unsupported' | 'off' | 'on';
 
+/** One-tap save with the category learned for this payee, shown on unmarked rows that have one. */
+function QuickConfirm({ category, onPress }: { category: CategoryDTO; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={`Save as ${category.name}`}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        maxWidth: 140,
+        paddingHorizontal: spacing.sm,
+        paddingVertical: 4,
+        borderRadius: radius.pill,
+        borderWidth: 1,
+        borderColor: `${category.color}66`,
+        backgroundColor: `${category.color}1F`,
+        opacity: pressed ? 0.6 : 1,
+      })}>
+      <Icon name="check" size={14} color={category.color} />
+      <AppText variant="caption" numberOfLines={1} color={category.color} style={{ fontWeight: '700', flexShrink: 1 }}>
+        {category.name}
+      </AppText>
+    </Pressable>
+  );
+}
+
 const listQuery = (status: BankTxnStatus) => ({
   queryKey: qk.bankTransactions(status),
   queryFn: ({ pageParam }: { pageParam: string | undefined }) => api.bank.list({ status, cursor: pageParam }),
@@ -39,6 +71,8 @@ export default function BankInbox() {
   const { colors } = useTheme();
   const tabInset = useTabBarInset();
   const queryClient = useQueryClient();
+  const { byId: categoryById } = useCategories();
+  const accounts = useAccounts();
   const [status, setStatus] = useState<BankTxnStatus>('pending');
   const [refreshing, setRefreshing] = useState(false);
   const [resyncing, setResyncing] = useState(false);
@@ -260,8 +294,30 @@ export default function BankInbox() {
                 }
               };
 
+              const suggested = item.suggestion ? categoryById.get(item.suggestion.categoryId) : undefined;
+              const confirm = async () => {
+                if (!suggested) return;
+                dropFrom(qk.bankTransactions('pending'));
+                try {
+                  await saveBankAsTransaction(item, { categoryId: suggested._id }, accounts);
+                  trackFeature('bank_txn_quick_confirm');
+                  await queryClient.invalidateQueries({ queryKey: qk.bankAll });
+                } catch (err) {
+                  await queryClient.invalidateQueries({ queryKey: qk.bankAll });
+                  popup.error("Couldn't save", errorMessage(err));
+                }
+              };
+
               return status === 'pending' ? (
-                <SwipeableBankTxnRow item={item} onPress={open} onIgnore={ignore} onMark={open} shellStyle={shell} corners={corners} />
+                <SwipeableBankTxnRow
+                  item={item}
+                  onPress={open}
+                  onIgnore={ignore}
+                  onMark={open}
+                  shellStyle={shell}
+                  corners={corners}
+                  accessory={suggested ? <QuickConfirm category={suggested} onPress={() => void confirm()} /> : undefined}
+                />
               ) : status === 'ignored' ? (
                 <SwipeableIgnoredBankTxnRow item={item} onPress={open} onRestore={restore} onDelete={remove} shellStyle={shell} corners={corners} />
               ) : (

@@ -43,10 +43,11 @@ import { UNKNOWN_CATEGORY, useCategories } from '@/hooks/data';
 import { useRoom } from '@/hooks/rooms';
 import { accountsForMethod, defaultAccountId, transferEndpoints, useAccounts } from '@/lib/accounts';
 import { trackFeature } from '@/lib/analytics';
+import { saveBankAsTransaction } from '@/lib/bankLink';
+import { useCategorySuggestion } from '@/lib/categorySuggest';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
 import { formatDate, formatTime } from '@/lib/dates';
-import { applyServerIfClean, emitTransactionsChanged } from '@/lib/transactions';
 import { radius, spacing, useTheme } from '@/theme';
 
 const METHOD_LABEL = { cash: 'Cash', upi: 'UPI', card: 'Card', bank: 'Bank transfer', other: 'Other' } as const;
@@ -179,7 +180,7 @@ function PersonalForm({ item }: { item: BankTransactionDTO }) {
   const [clientId] = useState(() => Crypto.randomUUID());
   const type: TransactionType = item.direction === 'credit' ? 'income' : 'expense';
   const [amount, setAmount] = useState(String(fromMinor(item.amount, item.currency)));
-  const [categoryId, setCategoryId] = useState<string | undefined>(item.suggestion?.categoryId);
+  const [pickedCategory, setPickedCategory] = useState<string | undefined>();
   const [recipient, setRecipient] = useState(item.counterparty ?? '');
   const [note, setNote] = useState('');
   const savedAccounts = useAccounts();
@@ -187,6 +188,10 @@ function PersonalForm({ item }: { item: BankTransactionDTO }) {
   const [accountId, setAccountId] = useState(() => defaultAccountId(accountOptions, item.accountMask));
   const [error, setError] = useState<string | null>(null);
   const visible = useMemo(() => categories.filter((c) => c.type === type), [categories, type]);
+  // Until picked by hand: the server's suggestion for this payee, else the last category used on this phone.
+  const localSuggestion = useCategorySuggestion(recipient, type, visible);
+  const suggested = (item.suggestion && visible.some((c) => c._id === item.suggestion!.categoryId) ? item.suggestion.categoryId : undefined) ?? localSuggestion;
+  const categoryId = pickedCategory ?? suggested;
   const selected = visible.some((c) => c._id === categoryId) ? categoryId : undefined;
 
   const save = useMutation({
@@ -195,28 +200,20 @@ function PersonalForm({ item }: { item: BankTransactionDTO }) {
       if (minor <= 0) throw new Error('Enter an amount');
       if (minor > LIMITS.MAX_AMOUNT_MINOR) throw new Error('That amount is too large');
       if (!selected) throw new Error('Pick a category');
-      return api.bank.link(item._id, {
-        kind: 'transaction',
-        transaction: {
+      return saveBankAsTransaction(
+        item,
+        {
           clientId,
-          type,
           amount: minor,
-          currency: item.currency as CreateTransactionInput['currency'],
           categoryId: selected,
-          note: note.trim(),
-          recipient: recipient.trim(),
-          paymentMethod: item.paymentMethod,
+          note,
+          recipient,
           accountId: accountOptions.some((a) => a.id === accountId) ? accountId : '',
-          occurredAt: item.occurredAt,
-          tags: [],
         },
-      });
+        savedAccounts,
+      );
     },
-    onSuccess: async (res) => {
-      if (res.transaction) {
-        await applyServerIfClean(res.transaction);
-        emitTransactionsChanged();
-      }
+    onSuccess: () => {
       trackFeature('bank_txn_personal');
       afterSave();
     },
@@ -229,11 +226,11 @@ function PersonalForm({ item }: { item: BankTransactionDTO }) {
       <CategoryPicker
         categories={visible}
         value={selected}
-        onChange={setCategoryId}
+        onChange={setPickedCategory}
         hint={
-          item.suggestion && selected === item.suggestion.categoryId ? (
+          !pickedCategory && suggested ? (
             <AppText variant="caption" muted>
-              Suggested from the last time you paid {item.counterparty}
+              Picked from the last time you {type === 'income' ? 'were paid by' : 'paid'} {recipient.trim() || item.counterparty}
             </AppText>
           ) : null
         }
@@ -310,10 +307,10 @@ function TransferForm({ item }: { item: BankTransactionDTO }) {
         <Banner icon="bank-outline" text="Add your bank accounts and cards in Profile → Accounts to move money between them and cash." />
       ) : null}
       <Section title="From">
-        <EndpointPicker endpoints={endpoints} value={from} onChange={pickFrom} />
+        <EndpointPicker end="from" endpoints={endpoints} value={from} onChange={pickFrom} />
       </Section>
       <Section title="To">
-        <EndpointPicker endpoints={endpoints.filter((e) => e.id !== from)} value={to} onChange={setTo} />
+        <EndpointPicker end="to" endpoints={endpoints.filter((e) => e.id !== from)} value={to} onChange={setTo} />
       </Section>
       <Field label="Note" value={note} onChangeText={setNote} placeholder="What was it for?" maxLength={280} />
       <ErrorText>{error}</ErrorText>

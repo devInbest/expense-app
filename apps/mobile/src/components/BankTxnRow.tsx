@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { GestureDetector, usePanGesture, type PanGestureActiveEvent } from 'react-native-gesture-handler';
 import Animated, {
@@ -35,7 +35,8 @@ type Corners = {
   borderBottomRightRadius?: number;
 };
 
-export function BankTxnRow({ item, onPress }: { item: BankTransactionDTO; onPress?: () => void }) {
+/** `accessory` sits under the amount, e.g. the one-tap confirm button for a suggested category. */
+export function BankTxnRow({ item, onPress, accessory }: { item: BankTransactionDTO; onPress?: () => void; accessory?: ReactNode }) {
   const { colors } = useTheme();
   const debit = item.direction === 'debit';
   const account = [bankTxnSource(item), item.link ? LINK_LABEL[item.link.kind] : null].filter(Boolean).join(' · ');
@@ -58,7 +59,10 @@ export function BankTxnRow({ item, onPress }: { item: BankTransactionDTO; onPres
           {when}
         </AppText>
       </View>
-      <Money amount={item.amount} currency={item.currency} type={debit ? 'expense' : 'income'} variant="body" />
+      <View style={{ alignItems: 'flex-end', gap: spacing.xs }}>
+        <Money amount={item.amount} currency={item.currency} type={debit ? 'expense' : 'income'} variant="body" />
+        {accessory}
+      </View>
     </Pressable>
   );
 }
@@ -71,12 +75,14 @@ export function SwipeableBankTxnRow(props: {
   onMark: () => void;
   shellStyle?: StyleProp<ViewStyle>;
   corners?: Corners;
+  accessory?: ReactNode;
 }) {
   const { colors } = useTheme();
   return (
     <SwipeableBankAction
       item={props.item}
       onPress={props.onPress}
+      accessory={props.accessory}
       shellStyle={props.shellStyle}
       corners={props.corners}
       left={{
@@ -147,6 +153,7 @@ type SwipeAction = {
 function SwipeableBankAction({
   item,
   onPress,
+  accessory,
   shellStyle,
   corners,
   side,
@@ -160,6 +167,7 @@ function SwipeableBankAction({
 }: {
   item: BankTransactionDTO;
   onPress?: () => void;
+  accessory?: ReactNode;
   shellStyle?: StyleProp<ViewStyle>;
   corners?: Corners;
   side?: 'left' | 'right';
@@ -172,12 +180,10 @@ function SwipeableBankAction({
   right?: SwipeAction;
 }) {
   const { colors } = useTheme();
-  const resolvedLeft = left ?? (side === 'left' && color && icon && idleLabel && armedLabel && onAction
-    ? { color, icon, idleLabel, armedLabel, onAction }
-    : undefined);
-  const resolvedRight = right ?? (side === 'right' && color && icon && idleLabel && armedLabel && onAction
-    ? { color, icon, idleLabel, armedLabel, onAction }
-    : undefined);
+  const resolvedLeft =
+    left ?? (side === 'left' && color && icon && idleLabel && armedLabel && onAction ? { color, icon, idleLabel, armedLabel, onAction } : undefined);
+  const resolvedRight =
+    right ?? (side === 'right' && color && icon && idleLabel && armedLabel && onAction ? { color, icon, idleLabel, armedLabel, onAction } : undefined);
   const drag = useSharedValue(0);
   const rowWidthSv = useSharedValue(0);
   const canLeft = useSharedValue(false);
@@ -197,30 +203,33 @@ function SwipeableBankAction({
   };
 
   const finishSideRef = useRef<(openLeft: boolean) => void>(() => {});
-  finishSideRef.current = (openLeft: boolean) => {
-    const action = openLeft ? resolvedLeft : resolvedRight;
-    if (!action) {
-      drag.set(withTiming(0, { duration: 180 }));
-      return;
-    }
-    if (committed.current) return;
-    if (action.keep) {
-      drag.set(withTiming(0, { duration: 180 }));
-      action.onAction();
-      return;
-    }
-    committed.current = true;
-    pending.current = action;
-    const h = measuredH.current || 64;
-    height.set(h);
-    requestAnimationFrame(() => {
-      height.set(
-        withTiming(0, { duration: 200 }, (done) => {
-          if (done) scheduleOnRN(commit);
-        }),
-      );
-    });
-  };
+  // Keep the latest callback for the gesture without touching refs during render.
+  useLayoutEffect(() => {
+    finishSideRef.current = (openLeft: boolean) => {
+      const action = openLeft ? resolvedLeft : resolvedRight;
+      if (!action) {
+        drag.set(withTiming(0, { duration: 180 }));
+        return;
+      }
+      if (committed.current) return;
+      if (action.keep) {
+        drag.set(withTiming(0, { duration: 180 }));
+        action.onAction();
+        return;
+      }
+      committed.current = true;
+      pending.current = action;
+      const h = measuredH.current || 64;
+      height.set(h);
+      requestAnimationFrame(() => {
+        height.set(
+          withTiming(0, { duration: 200 }, (done) => {
+            if (done) scheduleOnRN(commit);
+          }),
+        );
+      });
+    };
+  });
 
   const finishFromSide = useCallback((openLeft: boolean) => {
     finishSideRef.current(openLeft);
@@ -341,7 +350,7 @@ function SwipeableBankAction({
             if (width > 0 && width !== rowWidth) setRowWidth(width);
             measuredH.current = h;
           }}>
-          <BankTxnRow item={item} onPress={handlePress} />
+          <BankTxnRow item={item} onPress={handlePress} accessory={accessory} />
         </Animated.View>
       </GestureDetector>
     </Animated.View>

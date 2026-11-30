@@ -78,6 +78,7 @@ const config: ExpoConfig = {
       },
     ],
     'expo-secure-store',
+    ['expo-local-authentication', { faceIDPermission: 'Allow $(PRODUCT_NAME) to use Face ID to unlock the app.' }],
     'expo-sqlite',
     'expo-localization',
     'expo-sharing',

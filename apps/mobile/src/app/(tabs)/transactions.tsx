@@ -317,7 +317,10 @@ export default function Transactions() {
       <Backdrop />
       <SafeAreaView edges={['top']} style={{ flex: 1 }}>
         <View style={{ padding: spacing.lg, gap: spacing.md }}>
-          <TabHeader title="Activity" />
+          <TabHeader
+            title="Activity"
+            trailing={<IconButton glass icon="trash-can-outline" label="Bin" color={colors.danger} onPress={() => router.push('/bin')} />}
+          />
           <Appear>
             <MonthCard from={month.from} to={month.to} count={summary?.count ?? 0} />
           </Appear>
@@ -338,7 +341,6 @@ export default function Transactions() {
                   <Chip key={t.value} label={t.label} selected={tab === t.value} onPress={() => setTab(t.value)} />
                 ))}
               </ScrollView>
-              <IconButton glass icon="trash-can-outline" label="Bin" color={colors.danger} onPress={() => router.push('/bin')} />
             </Row>
           </Appear>
           <SyncBanner />

@@ -7,6 +7,7 @@ import { api, isOffline, setAuthFailureHandler } from './api';
 import { flushEvents, startSession } from './analytics';
 import { promptSmsAccess } from './bankSms';
 import { clearLocalData, initDb, kv } from './db';
+import { resetAppLock } from './appLock';
 import { googleSignOut } from './google';
 import { registerForPush, unregisterPush } from './push';
 import { tokenStorage } from './secure';
@@ -56,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         await googleSignOut();
         await tokenStorage.clear();
+        await resetAppLock();
         await clearLocalData();
         resetSyncState();
         queryClient.clear();

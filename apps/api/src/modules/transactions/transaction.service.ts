@@ -16,6 +16,7 @@ import { cursorFilter, pageOf } from '../../core/cursor';
 import { uuid } from '../../lib/crypto';
 import { logActivity } from '../activity/activity.service';
 import { checkBudgetAlerts } from '../budgets/budget.service';
+import { learnFromTransaction } from '../bank/merchantRules';
 import { assertCategoryUsable } from '../categories/category.service';
 import type { UserDoc } from '../users/user.model';
 import { Transaction, toTransactionDTO } from './transaction.model';
@@ -72,6 +73,7 @@ export const createTransaction = async (user: UserDoc, input: CreateInput, req?:
       receiptUrl: input.receiptUrl || undefined,
       clientUpdatedAt: new Date(),
     });
+    learnFromTransaction(user._id, t);
     if (req) logActivity({ actorType: 'user', actorId: user._id, action: 'transaction.created', entity: 'transaction', entityId: t._id, meta: { amount: t.amount, type: t.type }, req });
     if (t.type === 'expense') alertLater(user._id);
     return toTransactionDTO(t.toObject());
@@ -108,6 +110,7 @@ export const updateTransaction = async (user: UserDoc, id: string, input: Update
     t.version += 1;
     t.clientUpdatedAt = new Date();
     await t.save();
+    learnFromTransaction(user._id, t);
     logActivity({ actorType: 'user', actorId: user._id, action: 'transaction.updated', entity: 'transaction', entityId: t._id, req });
     if (wasExpense || t.type === 'expense') alertLater(user._id);
   }
@@ -168,6 +171,7 @@ export const pushChanges = async (user: UserDoc, changes: SyncChange[], req: Req
           clientUpdatedAt: change.clientUpdatedAt,
         });
         touchedExpenses ||= t.type === 'expense';
+        learnFromTransaction(user._id, t);
         results.push({ clientId: change.clientId, status: 'applied', transaction: toTransactionDTO(t.toObject()) });
         continue;
       }
@@ -189,6 +193,7 @@ export const pushChanges = async (user: UserDoc, changes: SyncChange[], req: Req
           existing.clientUpdatedAt = change.clientUpdatedAt;
           await existing.save();
           touchedExpenses ||= wasExpense || existing.type === 'expense';
+          learnFromTransaction(user._id, existing);
         }
       }
       results.push({ clientId: change.clientId, status: 'applied', transaction: toTransactionDTO(existing.toObject()) });

@@ -19,7 +19,7 @@ import type {
   TransactionType,
   UserStatus,
 } from '../constants/enums';
-import type { NotificationPrefs, PaymentAccount } from '../schemas/user';
+import type { BalanceAnchor, NotificationPrefs, PaymentAccount } from '../schemas/user';
 import type { RoomSettings } from '../schemas/room';
 import type { Debt } from '../money/balances';
 
@@ -78,6 +78,8 @@ export interface UserDTO {
   upiId?: string;
   /** Saved bank accounts and cards, offered when logging a bank or card payment. */
   accounts: PaymentAccount[];
+  /** Cash in hand, if the user is tracking it. */
+  cashBalance?: BalanceAnchor;
   createdAt: ISODate;
 }
 

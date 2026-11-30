@@ -17,6 +17,16 @@ export const notificationPrefsSchema = z.object({
 });
 export type NotificationPrefs = Required<z.infer<typeof notificationPrefsSchema>>;
 
+/**
+ * A balance the user entered, and when. The app keeps it current by adding the transactions and
+ * transfers dated from `asOf` on. For a credit card, `amount` is what is owed on it. Minor units.
+ */
+export const balanceAnchorSchema = z.object({
+  amount: z.number().int().min(-LIMITS.MAX_AMOUNT_MINOR).max(LIMITS.MAX_AMOUNT_MINOR),
+  asOf: z.string().datetime(),
+});
+export type BalanceAnchor = z.infer<typeof balanceAnchorSchema>;
+
 /** A bank account or card the user pays from. Only a nickname and the last 4 digits (required) are kept, never full numbers. */
 export const paymentAccountSchema = z.object({
   id: z.string().trim().min(8).max(64),
@@ -26,6 +36,10 @@ export const paymentAccountSchema = z.object({
     .string()
     .trim()
     .regex(/^\d{4}$/, 'Enter the last 4 digits'),
+  /** Optional starting point for the running balance (amount owed, for a card). */
+  balance: balanceAnchorSchema.optional(),
+  /** Credit cards only: the card's limit, in minor units. */
+  creditLimit: z.number().int().min(0).max(LIMITS.MAX_AMOUNT_MINOR).optional(),
 });
 export type PaymentAccount = z.infer<typeof paymentAccountSchema>;
 
@@ -46,6 +60,8 @@ export const updateProfileSchema = z.object({
     .max(LIMITS.MAX_PAYMENT_ACCOUNTS)
     .refine((list) => new Set(list.map((a) => a.id)).size === list.length, 'Duplicate account')
     .optional(),
+  /** Cash in hand, kept current the same way as account balances. `null` stops tracking it. */
+  cashBalance: balanceAnchorSchema.nullable().optional(),
 });
 export type UpdateProfileInput = z.input<typeof updateProfileSchema>;
 

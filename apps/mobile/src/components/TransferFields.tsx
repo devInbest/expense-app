@@ -99,10 +99,10 @@ export function TransferFields({ existing, amount, currency }: { existing?: Tran
 
       <Appear index={2} style={{ gap: spacing.lg }}>
         <Section title="From">
-          <EndpointPicker endpoints={endpoints} value={from} onChange={pickFrom} />
+          <EndpointPicker end="from" endpoints={endpoints} value={from} onChange={pickFrom} />
         </Section>
         <Section title="To">
-          <EndpointPicker endpoints={endpoints.filter((e) => e.id !== from)} value={to} onChange={setTo} />
+          <EndpointPicker end="to" endpoints={endpoints.filter((e) => e.id !== from)} value={to} onChange={setTo} />
         </Section>
 
         <View style={{ gap: spacing.sm }}>

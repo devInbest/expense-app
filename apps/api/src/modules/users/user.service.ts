@@ -105,7 +105,7 @@ export const deleteAccount = async (user: UserDoc, req: Request) => {
   await User.updateOne(
     { _id: userId },
     {
-      $set: { status: 'deleted', deletedAt: new Date(), name: '', onboarded: false, accounts: [] },
+      $set: { status: 'deleted', deletedAt: new Date(), name: '', onboarded: false, accounts: [], cashBalance: null },
       $unset: { phone: 1, googleId: 1, email: 1, username: 1, avatarUrl: 1, upiId: 1 },
     },
   );
